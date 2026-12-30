@@ -343,6 +343,19 @@ npm run ci:check
 npm run ci:test
 ```
 
+## Publish
+
+Orgwide prepares the tarballs and SHA-256 receipts in `.git/releases/X.Y.Z/`.
+Run `make publish-check VERSION=X.Y.Z` to verify those files and any existing
+uploads. Use `ASSETS` to select another prepared directory. Configure npm
+trusted publishing for this repository's `publish-npm.yml` workflow. No local
+npm login is required.
+
+After pushing the signed tag, `make publish VERSION=X.Y.Z` verifies it against
+GitHub and stages this repository's files in its own draft. The tagged workflow
+publishes with npm provenance. Retry with the same files to resume. A checksum
+or provenance mismatch stops publication.
+
 ## License
 
 [Apache-2.0](LICENSE).

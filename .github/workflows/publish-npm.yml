@@ -4,25 +4,46 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Signed Landstrip tag
-        required: true
-        type: string
-      fingerprint:
-        description: SHA-256 of the ordered package digests
+        description: Signed release tag
         required: true
         type: string
 
 concurrency: publish-npm
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == format('refs/tags/{0}', inputs.version)
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
-      - uses: landstrip/orgwide/.github/actions/publish-npm@f8607b56ed373c9364775a63fdbb6d7de7079405
+      - name: Verify the tag and fetch this repository's draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ASSETS="$RUNNER_TEMP/assets"
+          NOTES="$RUNNER_TEMP/notes"
+          printf 'ASSETS=%s\nNOTES=%s\n' "$ASSETS" "$NOTES" >>"$GITHUB_ENV"
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          api="repos/$GH_REPO/git"
+          tag=$(gh api "$api/ref/tags/$VERSION" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ $tag =~ ^[0-9a-f]{40}$ ]]
+          gh api "$api/tags/$tag" | jq -er '
+            select(.verification.verified and .tag == env.VERSION and
+              .object.type == "commit" and .object.sha == env.GITHUB_SHA)
+            | .message' >"$NOTES"
+          grep -Fx "${GITHUB_REPOSITORY#landstrip/}: $GITHUB_SHA" "$NOTES"
+          test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true
+          gh release download "$VERSION" --dir "$ASSETS"
+      - uses: actions/checkout@v4
         with:
-          version: ${{ inputs.version }}
-          fingerprint: ${{ inputs.fingerprint }}
-          token: ${{ secrets.LANDSTRIP_RELEASE_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm install -g npm@11
+      - run: node scripts/publish.mjs upload
