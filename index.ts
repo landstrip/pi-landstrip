@@ -15,7 +15,7 @@ import {
 import { type Socket as NetSocket } from 'node:net';
 import { createMonitorPair, MonitorPipe } from '@landstrip/landstrip-api/monitor';
 import { type ManagedJob, runJob } from '@landstrip/landstrip-api/jobs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { quote as quoteShell } from 'shell-quote';
@@ -323,7 +323,7 @@ interface ShellOutcome {
   readonly blocked: Partial<Record<'read' | 'write', string>>;
   readonly seatbeltDenials: readonly SeatbeltDenial[];
   readonly bindDenied: boolean;
-  readonly rejected: boolean;
+  readonly retryEligible: boolean;
 }
 
 // Short-lived Seatbelt events can disappear before a post-exit log query.
@@ -2526,13 +2526,16 @@ function createLandstripIntegrationWithPrompts(
                   }
                 }
 
+                const signalNumber = child.signalCode
+                  ? constants.signals[child.signalCode]
+                  : undefined;
                 resolvePromise({
-                  exitCode: code,
+                  exitCode: code ?? (signalNumber === undefined ? null : 128 + signalNumber),
                   stderr: output,
                   blocked,
                   seatbeltDenials,
                   bindDenied: bindMonitor?.denied ?? false,
-                  rejected,
+                  retryEligible: code !== null && code !== 0 && !rejected,
                 });
               })().catch(reject);
             };
@@ -2776,15 +2779,8 @@ function createLandstripIntegrationWithPrompts(
           return outcome;
         };
         const result = await run();
-        const { exitCode, rejected } = result;
-        if (
-          shields.length === 0 ||
-          !ctx.hasUI ||
-          !callbacks.promptOnBlock ||
-          exitCode === 0 ||
-          exitCode === null ||
-          rejected
-        ) {
+        const { exitCode, retryEligible } = result;
+        if (shields.length === 0 || !ctx.hasUI || !callbacks.promptOnBlock || !retryEligible) {
           return { exitCode };
         }
 
