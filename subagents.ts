@@ -5056,16 +5056,20 @@ export class SubagentRuntime implements CommandSubagentRuntime {
       task.delivered
     )
       return false;
+    this.sendTaskResultMessage(task.id, content);
+    return true;
+  }
+
+  private sendTaskResultMessage(taskId: string, content: string): void {
     this.pi.sendMessage(
       {
         customType: 'landstrip.task.result',
         content,
         display: true,
-        details: { taskId: task.id },
+        details: { taskId },
       },
       { triggerTurn: true, deliverAs: 'followUp' },
     );
-    return true;
   }
 
   private renderTaskResultMessage(
@@ -5341,15 +5345,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
         const value = failed ? (task.error ?? 'Task failed') : (task.output ?? '');
         content = `Background task ${failed ? 'failed' : 'completed'}: ${task.description}\n\n${renderTaskResult(task.id, task.state, value)}`;
       }
-      this.pi.sendMessage(
-        {
-          customType: 'landstrip.task.result',
-          content,
-          display: true,
-          details: { taskId: task.id },
-        },
-        { triggerTurn: true, deliverAs: 'followUp' },
-      );
+      this.sendTaskResultMessage(task.id, content);
       task.delivered = true;
       this.persist(task);
     }
