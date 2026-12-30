@@ -28,9 +28,8 @@ inherit worker settings or proxy credentials.
 
 ## Check or change shields
 
-Open `/sandbox`. **Overview** reports host support for the current selection.
-Press **R** to refresh. Select shields with Left or Right and press Enter to
-apply.
+In `/sandbox`, press **R** to refresh host support and launch settings in
+**Overview**. Select shields with Left or Right and press Enter to apply.
 
 On Linux, `/sandbox shields machine container` selects both shields in that
 order. `/sandbox shields none` disables shields; `/sandbox shields inherit`
@@ -77,9 +76,8 @@ accept that grants add to the account's existing rights.
 
 ### Configure launches
 
-In `/sandbox`, scroll to **Launch** in **Overview**. It shows each limit's
-source (Global, Project, or both) and flags unsupported limits and invalid
-files. Press **R** to reload.
+In **Overview**, scroll to **Launch** for each limit's source (Global, Project,
+or both) and warnings about unsupported limits or invalid files.
 
 Set limits for shell commands and subagents in `~/.pi/agent/launch.json` or a
 trusted project's `.pi/launch.json`. Move any `resources` section out of
@@ -330,11 +328,14 @@ again to retry failed cleanup steps only. Finally, call `handle.dispose()`.
 
 ## Check the package
 
-The integration tests launch Pi in RPC mode and run local fixtures through
-Landstrip. Run them on a host with a working native shield. The POSIX shell
+Install Bun and use a host with a working native shield. The integration tests
+launch Pi in RPC mode and run local fixtures through Landstrip. POSIX shell
 fixtures also require Bash and curl.
 
-Install Bun, then run from the repository root:
+`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
+optional dependencies enabled to install the native binary for your platform.
+
+Run these commands from the repository root:
 
 ```sh
 npm ci
@@ -343,9 +344,6 @@ npm run ci:lint
 npm run ci:check
 npm run ci:test
 ```
-
-`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
-optional dependencies enabled to install the native binary for your platform.
 
 ## License
 
