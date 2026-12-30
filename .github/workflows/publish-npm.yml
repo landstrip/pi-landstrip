@@ -1,0 +1,28 @@
+name: Publish npm packages
+run-name: Publish npm ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Signed Landstrip tag
+        required: true
+        type: string
+      fingerprint:
+        description: SHA-256 of the ordered package digests
+        required: true
+        type: string
+
+concurrency: publish-npm
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: landstrip/orgwide/.github/actions/publish-npm@f8607b56ed373c9364775a63fdbb6d7de7079405
+        with:
+          version: ${{ inputs.version }}
+          fingerprint: ${{ inputs.fingerprint }}
+          token: ${{ secrets.LANDSTRIP_RELEASE_TOKEN }}
