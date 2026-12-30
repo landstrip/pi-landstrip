@@ -4411,6 +4411,13 @@ export class SubagentRuntime implements CommandSubagentRuntime {
     signal: AbortSignal,
     update?: (text: string) => void,
   ): Promise<string> {
+    const finish = (): void => {
+      task.currentTool = undefined;
+      task.retryAttempt = undefined;
+      task.finishedAt = Date.now();
+      this.persist(task);
+      this.updateTaskWidget(ctx);
+    };
     let worker: WorkerHandle | undefined;
     let started = false;
     const starting: ActiveWorker = { phase: 'starting', pending: [] };
@@ -4538,11 +4545,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
           : output;
         task.state = 'completed';
         task.output = this.storeTaskText(task, fullOutput, 'output');
-        task.currentTool = undefined;
-        task.retryAttempt = undefined;
-        task.finishedAt = Date.now();
-        this.persist(task);
-        this.updateTaskWidget(ctx);
+        finish();
         return task.output;
       } finally {
         signal.removeEventListener('abort', abort);
@@ -4552,11 +4555,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
       task.state = signal.aborted ? 'cancelled' : 'error';
       const message = formatError(error);
       task.error = this.storeTaskText(task, message, 'error');
-      task.currentTool = undefined;
-      task.retryAttempt = undefined;
-      task.finishedAt = Date.now();
-      this.persist(task);
-      this.updateTaskWidget(ctx);
+      finish();
       if (task.error === message) throw error;
       throw new Error(task.error);
     } finally {
