@@ -47,8 +47,8 @@ domains (`0D`) and two writable paths (`2W`). Session grants apply separately.
 
 ## Configure the policy
 
-Later files replace shield selections and scalar values, and extend policy
-lists:
+Pi reads these files in order. Later files replace shield selections and scalar
+values and extend policy lists:
 
 1. Bundled [`sandbox.json`](sandbox.json)
 2. User file: `~/.pi/agent/sandbox.json`
@@ -332,10 +332,8 @@ Install Bun and use a host with a working native shield. The integration tests
 launch Pi in RPC mode and run local fixtures through Landstrip. POSIX shell
 fixtures also require Bash and curl.
 
-`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
-optional dependencies enabled to install the native binary for your platform.
-
-Run these commands from the repository root:
+Run these commands from the repository root with optional dependencies enabled
+so npm installs the native binary for your platform:
 
 ```sh
 npm ci
