@@ -173,10 +173,16 @@ See [landstrip(1)] for policy rules.
 ## Approve requests
 
 On Linux, the monitor can pause a command for approval and resume it in place.
-On macOS and Windows, Pi may offer to retry with more filesystem access. **A
-retry repeats the entire command**, including completed steps. Check for side
-effects before approving foreground or background retries. Pi checks primary
-file tools and proxy requests separately.
+On macOS and Windows, Pi may offer to retry with more filesystem access.
+
+On macOS, Pi can also offer one retry when a command reports a permission error
+and Seatbelt logs an IP bind denial for that run. Choose **Allow once** to
+enable [`network.allowLocalBinding`](#allow-network-access) for the retry only.
+Pi skips this prompt if the log entry is missing.
+
+**A retry repeats the entire command**, including completed steps. Check for
+side effects before approving foreground or background retries. Pi checks
+primary file tools and proxy requests separately.
 
 In the centered dialog, preview choices with the arrow keys. Check **Grants**
 for a broader directory or pattern. Page Up and Page Down scroll. Press Enter on

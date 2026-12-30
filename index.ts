@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) Jarkko Sakkinen 2026
 
-import { execFileSync, type StdioOptions } from 'node:child_process';
+import { execFile, execFileSync, type StdioOptions } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -275,12 +275,13 @@ export function formatSandboxPromptGuidelines(
     networkLine = 'Sandbox network: blocked by default (no allowed domains configured).';
   }
 
-  if (
-    process.platform !== 'win32' &&
-    !config.network.allowNetwork &&
-    config.network.allowLocalBinding
-  ) {
-    networkLine += ' Local TCP and UDP binds and connections are allowed.';
+  if (process.platform !== 'win32' && !config.network.allowNetwork) {
+    if (config.network.allowLocalBinding) {
+      networkLine += ' Local TCP and UDP binds and connections are allowed.';
+    } else if (process.platform === 'darwin') {
+      networkLine +=
+        ' Seatbelt blocks local TCP and UDP binds, including ephemeral ports (network.allowLocalBinding is off).';
+    }
   }
   if (
     blocksNativeLookups(
@@ -321,7 +322,54 @@ interface ShellOutcome {
   readonly stderr: string;
   readonly blocked: Partial<Record<'read' | 'write', string>>;
   readonly seatbeltDenials: readonly SeatbeltDenial[];
+  readonly bindDenied: boolean;
   readonly rejected: boolean;
+}
+
+// Short-lived Seatbelt events can disappear before a post-exit log query.
+// Collect only kernel IP bind denials tagged for this shell attempt.
+class SeatbeltBindMonitor {
+  private readonly log;
+  private readonly closed: Promise<void>;
+  readonly ready: Promise<void>;
+  denied = false;
+
+  constructor(logTag: string) {
+    const predicate = `processID == 0 AND eventMessage CONTAINS "network-bind local:" AND eventMessage CONTAINS "${logTag}"`;
+    this.log = execFile(
+      '/usr/bin/log',
+      ['stream', '--style', 'ndjson', '--timeout', '1h', '--predicate', predicate],
+      { maxBuffer: DIAGNOSTIC_LIMIT_BYTES },
+      (error, output) => {
+        if (error && error.signal !== 'SIGTERM') return;
+        // Seatbelt reports local:*:port even for an explicit loopback address.
+        this.denied = parseSeatbeltDenials(output, { logTag }).some(
+          (denial) =>
+            denial.kind === 'network' &&
+            denial.action === 'network-bind' &&
+            /^local:\*:\d+$/.test(denial.target),
+        );
+      },
+    );
+    this.closed = new Promise((done) => this.log.once('close', () => done()));
+    // Wait for log's filter header so a short command cannot outrun startup.
+    this.ready = new Promise((done) => {
+      const timer = setTimeout(done, 1000);
+      const ready = () => {
+        clearTimeout(timer);
+        done();
+      };
+      this.log.stdout?.once('data', ready);
+      this.log.once('close', ready);
+    });
+  }
+
+  async stop(): Promise<void> {
+    this.log.kill();
+    const timer = setTimeout(() => this.log.kill('SIGKILL'), 1000);
+    await this.closed;
+    clearTimeout(timer);
+  }
 }
 
 interface ShellOptions {
@@ -334,6 +382,7 @@ interface ShellOptions {
 interface ExecutionAllowances {
   readonly permissionPromptLabel?: string;
   readonly darwinLogTag?: string;
+  allowLocalBinding?: true;
   // Bootstrap grants must not silently override configured read denials.
   explicitDenyRead?: {
     patterns: string[];
@@ -1425,7 +1474,7 @@ function createLandstripIntegrationWithPrompts(
     if (decision !== 'ask') return decision === 'allow';
     if (
       process.platform !== 'win32' &&
-      network.allowLocalBinding &&
+      (network.allowLocalBinding || allowances.allowLocalBinding) &&
       (domain === '127.0.0.1' || domain === '::1')
     )
       return true;
@@ -1486,6 +1535,7 @@ function createLandstripIntegrationWithPrompts(
     return assembleLandstripPolicy({
       network: {
         ...config.network,
+        allowLocalBinding: allowances.allowLocalBinding ?? config.network.allowLocalBinding,
         allowUnixSockets: sessionGrants.effectiveUnixSockets(config.network.allowUnixSockets),
       },
       filesystem: {
@@ -2238,6 +2288,7 @@ function createLandstripIntegrationWithPrompts(
         let policy: ReturnType<typeof writePolicyFile> | undefined;
         let invocation: LandstripShellInvocation | undefined;
         let monitorPipe: MonitorPipe | undefined;
+        let bindMonitor: SeatbeltBindMonitor | undefined;
         let processAllowances = allowances;
         let teardownPromise: Promise<void> | undefined;
         const teardownResources = (): Promise<void> => {
@@ -2249,6 +2300,7 @@ function createLandstripIntegrationWithPrompts(
             }),
             Promise.resolve().then(() => proxy?.stop()),
             Promise.resolve().then(() => monitorPipe?.close()),
+            Promise.resolve().then(() => bindMonitor?.stop()),
           ]).then((results) => {
             const errors = results.flatMap((result) =>
               result.status === 'rejected' ? [result.reason] : [],
@@ -2292,6 +2344,18 @@ function createLandstripIntegrationWithPrompts(
             );
             const policyProxyPort = shields[0] === 'appcontainer' ? null : (proxy?.port ?? null);
             policy = writePolicyFile(cwd, policyProxyPort, 'shell', processAllowances, config);
+            if (
+              darwinLogTag &&
+              ctx.hasUI &&
+              callbacks.promptOnBlock &&
+              !config.network.allowNetwork &&
+              !config.network.allowLocalBinding &&
+              !allowances.allowLocalBinding
+            ) {
+              bindMonitor = new SeatbeltBindMonitor(darwinLogTag);
+              await bindMonitor.ready;
+              if (signal?.aborted) throw new Error('aborted');
+            }
             if (process.platform === 'win32') monitorPipe = await MonitorPipe.listen();
           }
           landstripArgs = buildLandstripRunArgs(
@@ -2467,6 +2531,7 @@ function createLandstripIntegrationWithPrompts(
                   stderr: output,
                   blocked,
                   seatbeltDenials,
+                  bindDenied: bindMonitor?.denied ?? false,
                   rejected,
                 });
               })().catch(reject);
@@ -2620,6 +2685,77 @@ function createLandstripIntegrationWithPrompts(
     if (read) return { operation: 'read', path: read };
   }
 
+  async function approveShellRetry(
+    result: ShellOutcome,
+    command: string,
+    cwd: string,
+    ctx: ExtensionContext,
+    allowances: ExecutionAllowances,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const access = retryableAccess(result, command, cwd, ctx, allowances);
+    if (!access) {
+      if (
+        !result.bindDenied ||
+        !/operation not permitted|permission denied|\bE(?:PERM|ACCES)\b/i.test(result.stderr)
+      ) {
+        return false;
+      }
+
+      const choice = await permissionPrompts.resolve(
+        () => undefined,
+        (promptSignal) =>
+          new PermissionPanel({
+            title: 'Seatbelt blocked a network bind',
+            label: allowances.permissionPromptLabel,
+            retryCommand: command,
+            requests: [
+              { permission: 'Local TCP and UDP', resource: 'Bind and connect on all local ports' },
+            ],
+            note: 'This includes other local services and may include other network interfaces.',
+            once: 'run',
+            limit: 'once',
+          }).ask(ctx, promptSignal),
+        signal,
+      );
+      if (choice !== 'once') return false;
+      allowances.allowLocalBinding = true;
+      return true;
+    }
+
+    const decision = await resolveMonitorQuery(
+      { kind: 'filesystem', ...access, retryCommand: command },
+      ctx,
+      cwd,
+      allowances,
+      true,
+      signal,
+    );
+    if (decision.action === 'deny') {
+      if (decision.reason === 'hard-deny') {
+        const rule = access.operation === 'write' ? 'denyWriteAlways' : 'denyReadAlways';
+        notify(ctx, `"${access.path}" is blocked by ${rule}.`, 'warning');
+      }
+      return false;
+    }
+    if (!decision.granted) return false;
+    if (access.operation === 'write') {
+      const current = loadConfig(ctx);
+      if (
+        matchesWriteDenyPattern(
+          access.path,
+          current.filesystem.denyWriteAlways,
+          cwd,
+          sessionGrants.effectiveAllowWrite(current, allowances),
+        )
+      ) {
+        notify(ctx, `"${access.path}" is still blocked by denyWriteAlways.`, 'warning');
+        return false;
+      }
+    }
+    return true;
+  }
+
   function createLandstripBashOps(ctx: ExtensionContext, callbacks: ShellOptions): BashOperations {
     return {
       async exec(command, cwd, options) {
@@ -2654,18 +2790,9 @@ function createLandstripIntegrationWithPrompts(
 
         // The first process has exited. Only a new, explicit grant for this
         // command may replay it, never a concurrent session grant or a teardown error.
-        const access = retryableAccess(result, command, cwd, ctx, allowances);
-        if (!access) return { exitCode };
-        let decision: MonitorQueryResult;
+        let approved: boolean;
         try {
-          decision = await resolveMonitorQuery(
-            { kind: 'filesystem', ...access, retryCommand: command },
-            ctx,
-            cwd,
-            allowances,
-            true,
-            signal,
-          );
+          approved = await approveShellRetry(result, command, cwd, ctx, allowances, signal);
         } catch (error) {
           if (
             signal?.aborted ||
@@ -2676,28 +2803,7 @@ function createLandstripIntegrationWithPrompts(
           throw error;
         }
         if (signal?.aborted) throw new Error('aborted');
-        if (decision.action === 'deny') {
-          if (decision.reason === 'hard-deny') {
-            const rule = access.operation === 'write' ? 'denyWriteAlways' : 'denyReadAlways';
-            notify(ctx, `"${access.path}" is blocked by ${rule}.`, 'warning');
-          }
-          return { exitCode };
-        }
-        if (!decision.granted) return { exitCode };
-        if (access.operation === 'write') {
-          const config = loadConfig(ctx);
-          if (
-            matchesWriteDenyPattern(
-              access.path,
-              config.filesystem.denyWriteAlways,
-              cwd,
-              sessionGrants.effectiveAllowWrite(config, allowances),
-            )
-          ) {
-            notify(ctx, `"${access.path}" is still blocked by denyWriteAlways.`, 'warning');
-            return { exitCode };
-          }
-        }
+        if (!approved) return { exitCode };
         options.onData(Buffer.from('\nAccess granted. Rerunning the command.\n'));
         return { exitCode: (await run()).exitCode };
       },
