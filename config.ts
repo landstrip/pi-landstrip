@@ -215,7 +215,6 @@ function recordAgentSources(
   for (const name of Object.keys(config.agent)) {
     sources.set(name, source);
     if (path) paths.set(name, path);
-    else paths.delete(name);
   }
 }
 
@@ -234,7 +233,7 @@ async function updateLandstripConfigForScope(
   cwd: string,
   scope: 'global' | 'project',
   agentDir: string,
-  update: (landstrip: ConfigObject) => void,
+  update: (landstrip: LandstripConfigFile) => void,
 ): Promise<void> {
   const target = getLandstripConfigTarget(cwd, scope, agentDir);
   await withFileMutationQueue(target.path, async () => {
@@ -294,15 +293,12 @@ export async function setAgentDisabledForScope(
   agentDir = getAgentDir(),
 ): Promise<void> {
   await updateLandstripConfigForScope(cwd, scope, agentDir, (landstrip) => {
-    if (landstrip.agent !== undefined && !isRecord(landstrip.agent)) {
-      throw new Error('landstrip.agent must be an object');
-    }
-    const agents = isRecord(landstrip.agent) ? { ...landstrip.agent } : {};
+    const agents = { ...landstrip.agent };
     const configured = agents[name];
     if (configured !== undefined && !isRecord(configured)) {
       throw new Error(`agent ${name} must be an object`);
     }
-    agents[name] = { ...(isRecord(configured) ? configured : {}), disable: disabled };
+    agents[name] = { ...configured, disable: disabled };
     landstrip.agent = agents;
   });
 }
@@ -314,7 +310,7 @@ export async function clearAgentDisabledForScope(
   agentDir = getAgentDir(),
 ): Promise<void> {
   await updateLandstripConfigForScope(cwd, scope, agentDir, (landstrip) => {
-    if (!isRecord(landstrip.agent)) return;
+    if (landstrip.agent === undefined) return;
     const agents = { ...landstrip.agent };
     const configured = agents[name];
     if (!isRecord(configured)) return;
