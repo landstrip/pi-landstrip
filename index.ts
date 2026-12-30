@@ -1279,7 +1279,6 @@ function createLandstripIntegrationWithPrompts(
     allowances: ExecutionAllowances,
     command: string,
     cwd: string,
-    additionalPaths: string[] = [],
   ): ExecutionAllowances {
     if (process.platform !== 'win32') return allowances;
 
@@ -1290,7 +1289,7 @@ function createLandstripIntegrationWithPrompts(
     const executablePaths = hasBaselineWindowsApplicationAccess(executable) ? [] : [executable];
     return {
       ...allowances,
-      readPaths: [...new Set([...allowances.readPaths, ...executablePaths, ...additionalPaths])],
+      readPaths: [...new Set([...allowances.readPaths, ...executablePaths])],
     };
   }
 
