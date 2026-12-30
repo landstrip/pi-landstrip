@@ -37,7 +37,7 @@
     "fmt": "oxfmt *.ts test-support/*.ts package.json tsconfig.json sandbox.json .oxfmtrc.json .github/dependabot.yml README.md ARTWORK.md",
     "lint": "oxlint .",
     "check": "tsc --noEmit",
-    "test": "npm run build && vitest run",
+    "test": "npm run build && vitest run --maxWorkers=2",
     "all": "npm run fmt && npm run lint && npm run check && npm run test",
     "ci:fmt": "oxfmt --check *.ts test-support/*.ts package.json tsconfig.json sandbox.json .oxfmtrc.json .github/dependabot.yml README.md ARTWORK.md",
     "ci:lint": "npm run lint",
