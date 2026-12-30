@@ -331,18 +331,22 @@ fixtures also require Bash and curl.
 Install Bun, then run from the repository root:
 
 ```sh
-npm run ci:extensions
+npm ci
+npm run ci:fmt
+npm run ci:lint
+npm run ci:check
+npm run ci:test
 ```
 
-This packs the Landstrip API and CLI from the checkout instead of installing
-versions pinned to a previous release.
+`npm ci` installs the published Landstrip API and CLI from the lockfile. Keep
+optional dependencies enabled to install the native binary for your platform.
 
 ## License
 
 [Apache-2.0](LICENSE).
 
-The Acme demo material in the screenshot is © 2026 Jarkko Sakkinen ([CC BY-SA
-4.0]). This license does not cover third-party interfaces or marks.
+The [screenshot notice](ARTWORK.md) covers only the Acme demo material (© 2026
+Jarkko Sakkinen, [CC BY-SA 4.0]), not third-party interfaces or marks.
 
 [CC BY-SA 4.0]: https://creativecommons.org/licenses/by-sa/4.0/
 [Linux shields]: https://landstrip.github.io/landstrip.1.html#Linux
