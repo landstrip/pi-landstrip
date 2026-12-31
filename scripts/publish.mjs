@@ -97,15 +97,19 @@ function inspectRelease() {
   if (release.tagName !== version || typeof release.isDraft !== "boolean") {
     throw new Error("invalid release metadata");
   }
+  const listed = release.assets.map(({ name }) => name).sort();
   const missing = new Set(files);
-  for (const { name } of release.assets) {
+  for (const name of listed) {
     if (!missing.delete(name)) throw new Error(`unexpected release asset: ${name}`);
   }
-  if (release.assets.length) {
+  if (listed.length) {
     const dir = mkdtempSync(join(tmpdir(), "npm-release-"));
     try {
       github("release", "download", version, "--dir", dir);
-      for (const { name } of release.assets) {
+      if (!isDeepStrictEqual(listed, readdirSync(dir).sort())) {
+        throw new Error("downloaded filenames differ from the release listing");
+      }
+      for (const name of listed) {
         if (digest("sha256", readFileSync(join(dir, name)), "hex") !== sums.get(name)) {
           throw new Error(`release asset mismatch: ${name}`);
         }
