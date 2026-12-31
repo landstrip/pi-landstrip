@@ -121,7 +121,8 @@ function inspectRelease() {
 function stage() {
   let release = inspectRelease();
   if (!release) {
-    github("release", "create", version, "--draft", "--verify-tag", "--notes-from-tag",
+    const notes = run("git", "for-each-ref", "--format=%(contents:subject)%0a%0a%(contents:body)", tag);
+    github("release", "create", version, "--draft", "--verify-tag", "--notes", notes,
       "--title", `${project} ${version}`);
     release = inspectRelease();
     if (!release?.draft) throw new Error("expected a new draft");
