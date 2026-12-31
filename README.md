@@ -345,16 +345,19 @@ npm run ci:test
 
 ## Publish
 
-Orgwide prepares the tarballs and SHA-256 receipts in `.git/releases/X.Y.Z/`.
-Run `make publish-check VERSION=X.Y.Z` to verify those files and any existing
-uploads. Use `ASSETS` to select another prepared directory. Configure npm
-trusted publishing for this repository's `publish-npm.yml` workflow. No local
-npm login is required.
+Configure npm trusted publishing for `landstrip/pi-landstrip` and
+`publish-npm.yml`. No local npm login is required. Follow the [Orgwide guide] to
+prepare the release and push the signed tag.
 
-After pushing the signed tag, `make publish VERSION=X.Y.Z` verifies it against
-GitHub and stages this repository's files in its own draft. The tagged workflow
-publishes with npm provenance. Retry with the same files to resume. A checksum
-or provenance mismatch stops publication.
+Run `make publish-check VERSION=X.Y.Z` to check existing uploads and verify the
+tarball and SHA-256 receipt in `.git/releases/X.Y.Z/`. Set `ASSETS` to use
+another directory.
+
+`make publish VERSION=X.Y.Z` verifies the tag on GitHub and stages a draft. The
+tagged workflow publishes with npm provenance. Retry with the same files. A
+checksum or provenance mismatch stops publication.
+
+[Orgwide guide]: https://github.com/landstrip/orgwide/blob/main/landstrip.md
 
 ## License
 
