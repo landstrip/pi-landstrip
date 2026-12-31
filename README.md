@@ -328,12 +328,12 @@ again to retry failed cleanup steps only. Finally, call `handle.dispose()`.
 
 ## Check the package
 
-Install Bun and use a host with a working native shield. The integration tests
-launch Pi in RPC mode and run local fixtures through Landstrip. POSIX shell
-fixtures also require Bash and curl.
+Install Bun and use a host with a working native shield. The tests launch Pi in
+RPC mode and run local fixtures through Landstrip. POSIX shell fixtures also
+require Bash and curl.
 
-Run these commands from the repository root with optional dependencies enabled
-so npm installs the native binary for your platform:
+Run the checks from the repository root. Keep npm's optional dependencies
+enabled to install the native binary for your platform:
 
 ```sh
 npm ci
@@ -345,17 +345,16 @@ npm run ci:test
 
 ## Publish
 
-Configure npm trusted publishing for `landstrip/pi-landstrip` and
-`publish-npm.yml`. No local npm login is required. Follow the [Orgwide guide] to
-prepare the release and push the signed tag.
+Follow the [Orgwide guide] for npm trusted publishing, signed tags and retries.
+Use `publish-npm.yml` in `landstrip/pi-landstrip`.
 
 Run `make publish-check VERSION=X.Y.Z` to check existing uploads and verify the
 tarball and SHA-256 receipt in `.git/releases/X.Y.Z/`. Set `ASSETS` to use
 another directory.
 
 `make publish VERSION=X.Y.Z` verifies the tag on GitHub and stages a draft. The
-tagged workflow publishes with npm provenance. Retry with the same files. A
-checksum or provenance mismatch stops publication.
+tagged workflow publishes with npm provenance. Checksum or provenance mismatches
+stop publication.
 
 [Orgwide guide]: https://github.com/landstrip/orgwide/blob/main/landstrip.md
 
