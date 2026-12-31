@@ -15,21 +15,19 @@ const repo = "landstrip/pi-landstrip";
 const project = repo.split("/")[1];
 const tag = `refs/tags/${version}`;
 const workflow = "publish-npm.yml";
-const dirs = ["."];
 const read = (file) => readFileSync(file, "utf8");
 const digest = (algorithm, bytes, encoding) => createHash(algorithm).update(bytes).digest(encoding);
 const run = (tool, ...args) => execFileSync(tool, args, { encoding: "utf8" }).trim();
 const github = (...args) => run(gh, ...args, "-R", repo);
 
-function inspect(dir) {
-  const pkg = JSON.parse(read(`${dir}/package.json`));
+function inspect() {
+  const pkg = JSON.parse(read("./package.json"));
   const { name, repository } = pkg;
-  const expected = project;
-  if (name !== expected || pkg.version !== version || pkg.private ||
+  if (name !== project || pkg.version !== version || pkg.private ||
       repository?.url !== `git+https://github.com/landstrip/${project}.git`) {
-    throw new Error(`unexpected package: ${dir}`);
+    throw new Error("unexpected package: .");
   }
-  const file = `${name.replace(/^@/, "").replace("/", "-")}-${version}.tgz`;
+  const file = `${name}-${version}.tgz`;
   const path = `${assets}/${file}`;
   const bytes = readFileSync(path);
   const sum = digest("sha256", bytes, "hex");
@@ -140,20 +138,18 @@ function stage() {
 }
 
 if (!/^\d+\.\d+\.\d+$/.test(version) || !assets) throw new Error("expected VERSION and ASSETS");
-const packages = dirs.map(inspect);
-const files = packages.flatMap(({ file }) => [file, file + ".sha256"]).sort();
+const pkg = inspect();
+const files = [pkg.file, pkg.file + ".sha256"];
 if (!isDeepStrictEqual(files, readdirSync(assets).sort())) throw new Error("unexpected release files");
 const sums = new Map(files.map(file => [file, digest("sha256", readFileSync(`${assets}/${file}`), "hex")]));
 if (mode === "publish-check") {
   const release = inspectRelease();
-  for (const pkg of packages) {
-    if (!published(pkg) && release && !release.draft) {
-      throw new Error("public release has unpublished packages");
-    }
+  if (!published(pkg) && release && !release.draft) {
+    throw new Error("public release has unpublished packages");
   }
 } else if (mode === "publish") {
   verifyTag();
-  const complete = packages.map(published).every(Boolean);
+  const complete = published(pkg);
   const draft = stage();
   if (!complete) {
     if (!draft) throw new Error("public release has unpublished packages");
@@ -163,7 +159,7 @@ if (mode === "publish-check") {
       throw new Error(`expected workflow run URL, got ${url}`);
     }
     github("run", "watch", url.slice(prefix.length), "--exit-status");
-    if (!packages.every(published)) throw new Error("npm publication incomplete");
+    if (!published(pkg)) throw new Error("npm publication incomplete");
   }
   if (draft) {
     verifyTag();
@@ -178,8 +174,7 @@ if (mode === "publish-check") {
     throw new Error("expected trusted publisher on signed tag");
   }
   verifyFiles(read(process.env.NOTES));
-  for (const pkg of packages) {
-    if (published(pkg)) continue;
+  if (!published(pkg)) {
     const result = spawnSync(npm, ["publish", pkg.path, "--access", "public", "--provenance", "--ignore-scripts"],
       { encoding: "utf8" });
     if (result.error) throw result.error;
