@@ -1739,6 +1739,14 @@ function taskState(theme: Theme, state: TaskState): string {
   }
 }
 
+function taskTag(task: Pick<TaskRecord, 'kind' | 'agent'>): string {
+  return task.kind === 'command' ? '$ bash' : `@${task.agent}`;
+}
+
+function taskModeBadge(theme: Theme, background: boolean | undefined): string {
+  return theme.fg(background ? 'accent' : 'muted', background ? '[bg]' : '[fg]');
+}
+
 function permissionName(tool: string): string {
   if (tool === 'write' || tool === 'apply_patch') return 'edit';
   if (tool === 'find') return 'glob';
@@ -2307,7 +2315,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
       const query = taskFilter.getValue().trim().toLowerCase();
       if (query) {
         tasks = tasks.filter((task) => {
-          const tag = task.kind === 'command' ? '$ bash' : `@${task.agent}`;
+          const tag = taskTag(task);
           return [task.description, tag, task.state, task.id].some((field) =>
             field.toLowerCase().includes(query),
           );
@@ -3012,11 +3020,8 @@ export class SubagentRuntime implements CommandSubagentRuntime {
                 const cursor = index === selectedTask ? theme.fg('accent', '›') : ' ';
                 const selected = selectedTaskIds.has(task.id) ? theme.fg('accent', '✓') : ' ';
                 const indent = '  '.repeat(Math.max(0, task.depth - 1));
-                const tag = task.kind === 'command' ? '$ bash' : `@${task.agent}`;
-                const modeBadge = theme.fg(
-                  task.background ? 'accent' : 'muted',
-                  task.background ? '[bg]' : '[fg]',
-                );
+                const tag = taskTag(task);
+                const modeBadge = taskModeBadge(theme, task.background);
                 const progress = taskProgress(task);
                 const progressSuffix =
                   progress.length > 0 ? ` ${theme.fg('dim', `· ${progress.join(' · ')}`)}` : '';
@@ -3150,11 +3155,8 @@ export class SubagentRuntime implements CommandSubagentRuntime {
               duration,
             ].filter(Boolean);
             const followLabel = search ? 'paused' : follow ? 'on' : 'off';
-            const tag = task.kind === 'command' ? '$ bash' : `@${task.agent}`;
-            const modeBadge = theme.fg(
-              task.background ? 'accent' : 'muted',
-              task.background ? '[bg]' : '[fg]',
-            );
+            const tag = taskTag(task);
+            const modeBadge = taskModeBadge(theme, task.background);
             const lines = [
               tabs,
               '',
@@ -3813,11 +3815,8 @@ export class SubagentRuntime implements CommandSubagentRuntime {
           )?.text ?? '';
         if (result.details?.action === 'inspect') {
           const { task: details, transcript: recentOutput } = result.details;
-          const modeBadge = theme.fg(
-            details.mode === 'background' ? 'accent' : 'muted',
-            details.mode === 'background' ? '[bg]' : '[fg]',
-          );
-          const tag = details.kind === 'command' ? '$ bash' : `@${details.agent}`;
+          const modeBadge = taskModeBadge(theme, details.mode === 'background');
+          const tag = taskTag(details);
           const desc = details.description
             ? `${theme.fg('muted', ' — ')}${theme.fg('text', details.description)}`
             : '';
@@ -4084,10 +4083,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
           });
         }
 
-        const modeBadge = theme.fg(
-          details.background ? 'accent' : 'muted',
-          details.background ? '[bg]' : '[fg]',
-        );
+        const modeBadge = taskModeBadge(theme, details.background);
         let statusLine = `${taskState(theme, details.state)} ${modeBadge}`;
         if (details.currentTool) statusLine += theme.fg('muted', `  → ${details.currentTool}`);
         if (details.retryAttempt)
@@ -5094,7 +5090,7 @@ export class SubagentRuntime implements CommandSubagentRuntime {
     const modeBadge = theme.fg('accent', '[bg]');
     const headerLines: string[] = [];
     if (task) {
-      const tag = task.kind === 'command' ? '$ bash' : `@${task.agent}`;
+      const tag = taskTag(task);
       headerLines.push(
         `${stateBadge} ${modeBadge} ${theme.fg('accent', theme.bold(tag))}${theme.fg('muted', ' — ')}${theme.fg('text', task.description)}`,
       );
@@ -5195,12 +5191,9 @@ export class SubagentRuntime implements CommandSubagentRuntime {
           const header = theme.fg('accent', theme.bold('Tasks')) + theme.fg('dim', `  ${summary}`);
           const shown = visible.map(({ task, prefix }) => {
             const state = taskState(theme, task.state);
-            const tag = task.kind === 'command' ? '$ bash' : `@${task.agent}`;
+            const tag = taskTag(task);
             const agent = theme.fg('accent', tag);
-            const mode = theme.fg(
-              task.background ? 'accent' : 'muted',
-              task.background ? '[bg]' : '[fg]',
-            );
+            const mode = taskModeBadge(theme, task.background);
             const progress = taskProgress(task);
             const suffix =
               progress.length > 0 ? theme.fg('dim', `  ·  ${progress.join(' · ')}`) : '';
