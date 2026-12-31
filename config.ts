@@ -143,8 +143,7 @@ function expandAgentPromptReferences(config: LandstripConfigFile, path: string):
   }
 }
 
-function parseLandstripConfig(value: unknown, path: string): LandstripConfigFile {
-  if (!isRecord(value)) throw new Error(`${path}: configuration must be a JSON object`);
+function parseLandstripConfig(value: ConfigObject, path: string): LandstripConfigFile {
   for (const key of Object.keys(value)) {
     if (!(LANDSTRIP_KEYS as readonly string[]).includes(key)) {
       throw new Error(`${path}: configuration has an unknown field ${key}`);
