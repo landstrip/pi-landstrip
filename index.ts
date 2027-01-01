@@ -2414,7 +2414,7 @@ function createLandstripIntegrationWithPrompts(
             const stderr = new DiagnosticTail();
             let messageBytes = 0;
             const blocked: ShellOutcome['blocked'] = {};
-            const messages = new Map<string, MonitorEvent['kind']>();
+            const messages = new Map<string, MonitorEvent['kind'] | 'abstract'>();
             let rejected = false;
 
             let execSettled = false;
@@ -2434,8 +2434,10 @@ function createLandstripIntegrationWithPrompts(
                   const message = formatMonitorEvent(event);
                   if (!messages.has(message)) {
                     messageBytes += Buffer.byteLength(message) + 1;
-                    if (messageBytes <= DIAGNOSTIC_LIMIT_BYTES) messages.set(message, event.kind);
-                    else messages.set('[Further sandbox diagnostics omitted]', event.kind);
+                    if (messageBytes <= DIAGNOSTIC_LIMIT_BYTES) {
+                      const abstract = event.kind === 'network' && event.target === 'abstract';
+                      messages.set(message, abstract ? 'abstract' : event.kind);
+                    } else messages.set('[Further sandbox diagnostics omitted]', event.kind);
                   }
                 }
               }
@@ -2501,7 +2503,7 @@ function createLandstripIntegrationWithPrompts(
                   const failures: string[] = [];
                   for (const [message, kind] of messages) {
                     if (kind === 'failure') failures.push(message);
-                    else denials.push(message);
+                    else if (kind !== 'abstract' || code !== 0) denials.push(message);
                   }
                   const nonFsSeatbeltDenials = seatbeltDenials.filter(
                     (denial) => denial.kind !== 'filesystem',
